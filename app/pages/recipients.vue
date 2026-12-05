@@ -4,17 +4,10 @@ import {
   VEIN_REPORT_GROUP_NAME,
   createAlertMemberStore,
   alertCheckDisabledReason,
-  canResend,
-  emailStatusClass,
-  emailStatusLabel,
-  emailStatusNote,
-  loadEmailStatuses,
-  resendVerification,
   sendAlertTest,
   sendBpReportTest,
   sendVeinReportTest,
   alertTestMessage,
-  type EmailStatus,
   type ApiFetch,
 } from '~/utils/alertRecipients'
 import {
@@ -55,20 +48,10 @@ const form = reactive({
   email: '',
 })
 
-// アルコール検知メールの受け取り手 (グループは画面に出さない) と送り先の状態
+// アルコール検知メールの受け取り手 (グループは画面に出さない)。
+// 送り先の確認 (Cloudflare Email Routing) は要らない — 送信は Email Sending で、確認していない宛先にも届く
 const alertMembers = ref<Set<string>>(new Set())
-const emailStatuses = ref<Map<string, EmailStatus>>(new Map())
 const alertError = ref('')
-const resendResults = ref<Record<string, { ok: boolean; message: string }>>({})
-
-// 状態の取得失敗は一覧を潰さない (状態は「-」)。load の try とは別に包む。
-async function loadStatuses() {
-  try {
-    emailStatuses.value = await loadEmailStatuses(alertFetch)
-  } catch {
-    emailStatuses.value = new Map()
-  }
-}
 
 const alertStore = createAlertMemberStore(
   alertFetch,
@@ -116,7 +99,7 @@ async function load() {
   }
   alertError.value = ''
   reports.forEach((rep) => (rep.error.value = ''))
-  await Promise.all([loadAlertState(), ...reports.map((rep) => rep.store.load()), loadStatuses()])
+  await Promise.all([loadAlertState(), ...reports.map((rep) => rep.store.load())])
 }
 
 async function toggleAlert(r: Recipient, checked: boolean) {
@@ -127,11 +110,6 @@ async function toggleAlert(r: Recipient, checked: boolean) {
 async function toggleReport(rep: (typeof reports)[number], r: Recipient, checked: boolean) {
   rep.error.value = ''
   await rep.store.toggle(r.id, checked)
-}
-
-async function resend(r: Recipient) {
-  resendResults.value = { ...resendResults.value, [r.id]: await resendVerification(alertFetch, r.id) }
-  await loadStatuses()
 }
 
 // アルコール検知メールのテスト送信 (チェック済みの人全員へ)
@@ -365,20 +343,6 @@ onMounted(load)
           <td class="px-4 py-2">
             <div v-if="r.email">{{ r.email }}</div>
             <div v-else class="text-gray-400">-</div>
-            <template v-if="r.email">
-              <div :class="emailStatusClass(emailStatuses.get(r.id))" class="text-xs font-medium">
-                {{ emailStatusLabel(emailStatuses.get(r.id)) }}
-              </div>
-              <div v-if="emailStatusNote(emailStatuses.get(r.id))" class="text-xs text-gray-500">
-                {{ emailStatusNote(emailStatuses.get(r.id)) }}
-              </div>
-              <button v-if="canResend(emailStatuses.get(r.id))" @click="resend(r)"
-                      class="text-blue-600 hover:text-blue-800 text-xs underline">確認メールを再送</button>
-              <div v-if="resendResults[r.id]" class="text-xs"
-                   :class="resendResults[r.id]?.ok ? 'text-green-600' : 'text-red-500'">
-                {{ resendResults[r.id]?.message }}
-              </div>
-            </template>
           </td>
           <td class="px-4 py-2 text-center">
             <input type="checkbox" :checked="alertMembers.has(r.id)" :disabled="!r.email"

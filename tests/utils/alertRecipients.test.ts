@@ -7,12 +7,6 @@ import {
   ensureAlertGroup,
   addAlertMember,
   removeAlertMember,
-  loadEmailStatuses,
-  emailStatusLabel,
-  emailStatusClass,
-  emailStatusNote,
-  canResend,
-  resendVerification,
   sendAlertTest,
   sendBpReportTest,
   sendVeinReportTest,
@@ -128,103 +122,6 @@ describe('addAlertMember / removeAlertMember', () => {
     const { api, calls } = fakeFetch({ 'GET /notify/groups': [] })
     await removeAlertMember(api, 'r1')
     expect(calls).toHaveLength(1)
-  })
-})
-
-describe('loadEmailStatuses', () => {
-  it('configured:false なら空', async () => {
-    const { api } = fakeFetch({
-      'GET /notify/recipients/email-status': { configured: false, items: [{ recipient_id: 'a', email_status: 'verified' }] },
-    })
-    expect((await loadEmailStatuses(api)).size).toBe(0)
-  })
-  it('recipient_id ごとの Map', async () => {
-    const { api } = fakeFetch({
-      'GET /notify/recipients/email-status': {
-        configured: true,
-        items: [
-          { recipient_id: 'a', email_status: 'verified' },
-          { recipient_id: 'b', email_status: 'pending' },
-        ],
-      },
-    })
-    const m = await loadEmailStatuses(api)
-    expect(m.get('a')).toBe('verified')
-    expect(m.get('b')).toBe('pending')
-  })
-})
-
-describe('状態の表示', () => {
-  it('ラベル', () => {
-    expect(emailStatusLabel('verified')).toBe('確認済み')
-    expect(emailStatusLabel('pending')).toBe('確認待ち')
-    expect(emailStatusLabel('not_registered')).toBe('未登録')
-    expect(emailStatusLabel(undefined)).toBe('-')
-  })
-  it('色', () => {
-    expect(emailStatusClass('verified')).toContain('green')
-    expect(emailStatusClass('pending')).toContain('amber')
-    expect(emailStatusClass('not_registered')).toContain('red')
-    expect(emailStatusClass(undefined)).toContain('gray')
-  })
-  it('補足は確認待ちと未登録だけ', () => {
-    expect(emailStatusNote('pending')).toBe('確認メールのリンクを押すまで届きません')
-    expect(emailStatusNote('not_registered')).toBe('送り先の登録は管理者がメールを保存したときに行われます')
-    expect(emailStatusNote('verified')).toBe('')
-    expect(emailStatusNote(undefined)).toBe('')
-  })
-  it('再送ボタンは確認待ちと未登録だけ', () => {
-    expect(canResend('pending')).toBe(true)
-    expect(canResend('not_registered')).toBe(true)
-    expect(canResend('verified')).toBe(false)
-    expect(canResend(undefined)).toBe(false)
-  })
-})
-
-describe('resendVerification', () => {
-  const route = 'POST /notify/recipients/r1/resend-verification'
-  it('created / resent は送信済み', async () => {
-    for (const status of ['created', 'resent']) {
-      const { api } = fakeFetch({ [route]: { status } })
-      expect(await resendVerification(api, 'r1')).toEqual({ ok: true, message: '確認メールを送りました' })
-    }
-  })
-  it('想定外の 200 は汎用エラー', async () => {
-    const { api } = fakeFetch({ [route]: null })
-    const r = await resendVerification(api, 'r1')
-    expect(r.ok).toBe(false)
-  })
-  it('already_verified (status / data どちらでも)', async () => {
-    for (const err of [{ status: 409 }, { data: { error: 'already_verified' } }, { response: { _data: { error: 'already_verified' } } }]) {
-      const { api } = fakeFetch({
-        [route]: () => {
-          throw err
-        },
-      })
-      expect(await resendVerification(api, 'r1')).toEqual({ ok: true, message: '確認済みです' })
-    }
-  })
-  it('forbidden', async () => {
-    for (const err of [{ status: 403 }, { data: { error: 'forbidden' } }]) {
-      const { api } = fakeFetch({
-        [route]: () => {
-          throw err
-        },
-      })
-      expect(await resendVerification(api, 'r1')).toEqual({ ok: false, message: '管理者だけが再送できます' })
-    }
-  })
-  it('404 や想定外は汎用エラー (null を投げても落ちない)', async () => {
-    for (const err of [{ status: 404 }, new Error('x'), null]) {
-      const { api } = fakeFetch({
-        [route]: () => {
-          throw err
-        },
-      })
-      const r = await resendVerification(api, 'r1')
-      expect(r.ok).toBe(false)
-      expect(r.message).toContain('確認メールを送れませんでした')
-    }
   })
 })
 
