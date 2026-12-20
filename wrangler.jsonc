@@ -4,6 +4,8 @@
 	"account_id": "24b45709d060d957340180e995f0d373",
 	"compatibility_date": "2025-07-15",
 	"main": ".output/server/index.mjs",
+	// *.workers.dev は zone の外で WAF が効かないので公開しない
+	"workers_dev": false,
 	"assets": {
 		"directory": ".output/public"
 	},
