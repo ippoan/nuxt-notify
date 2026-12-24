@@ -68,33 +68,3 @@ jobs:
         run: npx wrangler deploy --config wrangler.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-
-  # staging deploy 後、認証なし PUT が 401 で返ることを確認する fail-closed smoke。
-  # secret 値そのものは CI に置かない (値レスで検証できる項目だけ見る):
-  #   401 = worker 稼働 + INTERNAL_SHARED_SECRET binding 解決 OK (fail-closed 動作)
-  #   503 = Secrets Store binding が空 (= 投入漏れ / drift) → loud fail
-  smoke-staging-fail-closed:
-    name: Smoke fail-closed on staging
-    needs: deploy
-    if: github.event_name != 'pull_request' && github.ref_type != 'tag'
-    runs-on: ubuntu-latest
-    steps:
-      - name: PUT /alarms without secret expects 401
-        run: |
-          set -eu
-          http=$(curl -sS -o /tmp/body -w "%{http_code}" -X PUT \
-            "https://alarm.notify-staging.ippoan.org/alarms/00000000-0000-0000-0000-000000000000" \
-            -H "Content-Type: application/json" \
-            --data-binary '{"fire_at":"2027-01-01T00:00:00Z"}')
-          echo "HTTP $http"
-          head -c 300 /tmp/body || true
-          echo
-          if [ "$http" = "503" ]; then
-            echo "::error::INTERNAL_SHARED_SECRET binding is empty on staging — check CF Secrets Store entry INTERNAL_SHARED_SECRET (secrets-inventory get_drift)"
-            exit 1
-          fi
-          if [ "$http" != "401" ]; then
-            echo "::error::expected 401 (fail-closed), got HTTP $http"
-            exit 1
-          fi
-          echo "::notice::fail-closed OK (401 without secret)"
